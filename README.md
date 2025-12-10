@@ -340,7 +340,7 @@ If you find this work useful, please cite:
 ```bibtex
 @article{author2024mvcontravte,
   title={Multi-View Contrastive Learning for Venous Thromboembolism Detection in Cardiac MRI},
-  author={Author, A. and Author, B.},
+  author={Chuankai Xu.},
   journal={arXiv preprint arXiv:2024.xxxxx},
   year={2024}
 }
@@ -362,4 +362,4 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## 📧 Contact
 
-For questions or issues, please open a GitHub issue or contact: [email@institution.edu]
+For questions or issues, please open a GitHub issue or contact: [rzv4ve@virginia.edu]
