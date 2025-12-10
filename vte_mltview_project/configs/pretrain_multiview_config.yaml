@@ -1,0 +1,92 @@
+# Multi-view MAE Pretraining Configuration
+# Pretrains separate CNN encoders for each view with shared ViT
+
+seed: 42
+grad_ckpt: true
+
+logging:
+  dir: wandb
+  wandb:
+    project: vte_multiview_pretrain
+    entity: null
+
+# Data configuration
+data:
+  root_dir: data  # Set via command line
+  labels_csv: null  # Path to pretrain.csv
+  
+  # Views to use
+  views: ['2ch', '3ch', '4ch']
+  
+  # Input specs
+  image_size: [224, 224]
+  n_frames: 20
+  in_chans: 1
+  
+  normalize_mode: percentile
+
+  # Normalization
+  mean: [0.5]
+  std: [0.5]
+
+# Data augmentation
+transform:
+  random_horizontal_flip: 0.5
+  random_rotation: 15
+  random_scale: [0.9, 1.1]
+  random_translate: [0.1, 0.1]
+  random_gamma: [0.8, 1.2]
+  random_brightness: 0.2
+  random_contrast: 0.2
+
+# Model architecture
+model:
+  size: base  # tiny, small, base
+  
+  image_size: [224, 224, 20]
+  in_chans: 1
+  
+  # Patching
+  patch_size: [4, 4, 4]
+  scale_factor: [2, 2, 1]
+  
+  # CNN encoder - 4 stages = 3 downsamples: 56 -> 28 -> 14 -> 7
+  # This gives 7×7×5 = 245 patches (same as original single-view)
+  # Using only [64, 128] gives 28×28×5 = 3920 patches (16× more, 256× memory!)
+  enc_conv_chans: [64, 128, 256]
+  enc_conv_n_blocks: 2
+  
+  # MAE
+  mask_ratio: 0.75
+  norm_target: false
+
+# Training
+train:
+  ckpt_path: null  # Resume from checkpoint
+  
+  n_workers: 4
+  pin_memory: true
+  
+  n_epochs: 400
+  batch_size: 8
+  
+  # Optimizer
+  lr: 1.0e-3
+  min_lr: 1.0e-7
+  weight_decay: 0.05
+  betas: [0.9, 0.95]
+  
+  # Schedule
+  n_warmup_epochs: 20
+  
+  # Gradient
+  clip_grad: 5.0
+  
+  # Checkpointing
+  save_every: 50
+  
+  # Visualization frequency (save reconstruction examples every N epochs)
+  vis_every: 10
+
+output:
+  dir: outputs/pretrain_multiview

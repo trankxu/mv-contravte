@@ -1,0 +1,180 @@
+# Multi-view VTE Classification with Contrastive Learning
+# Configuration for dual-branch contrastive finetuning
+
+seed: 1888
+grad_ckpt: true
+
+logging:
+  dir: wandb
+  wandb:
+    project: vte_contrastive_finetune
+    entity: null
+
+# =============================================================================
+# Data Configuration
+# =============================================================================
+data:
+  root_dir: data  # Set via command line
+  train_csv: splits/train.csv
+  val_csv: splits/val.csv
+  test_csv: splits/test.csv
+  
+  # Views to use
+  views: ['2ch','3ch','4ch']
+  
+  # Input specs (must match pretraining!)
+  image_size: [224, 224]
+  n_frames: 20
+  in_chans: 1
+  
+  # Normalization (same as pretraining)
+  normalize_mode: percentile
+  
+  # Classes
+  num_classes: 2
+
+# =============================================================================
+# Data Augmentation
+# =============================================================================
+transform:
+  train:
+    random_horizontal_flip: 0.5
+    random_rotation: 10
+    random_scale: [0.95, 1.05]
+    random_translate: [0.05, 0.05]
+    random_gamma: [0.9, 1.1]
+    random_brightness: 0.1
+    random_contrast: 0.1
+    mixup_alpha: 0.0  # Disabled for contrastive (need clean labels)
+    cutmix_alpha: 0.0
+  val:
+    # No augmentation
+
+# =============================================================================
+# Model Architecture
+# =============================================================================
+model:
+  size: base  # tiny, small, base
+  
+  image_size: [224, 224, 20]
+  in_chans: 1
+  
+  # Patching (must match pretraining!)
+  patch_size: [4, 4, 4]
+  scale_factor: [2, 2, 1]
+  
+  # CNN encoder (must match pretraining!)
+  enc_conv_chans: [64, 128]
+  enc_conv_n_blocks: 2
+  
+  # Classification
+  num_classes: 2
+  drop_path: 0.15
+  
+  # View fusion: 'late' (per-view classifiers) or 'mean' (shared classifier)
+  fusion_type: late
+  
+  # ===========================================
+  # Contrastive Learning Parameters
+  # ===========================================
+  
+  # Projection head dimensions
+  proj_hidden_dim: 512   # Hidden dimension of projector MLP
+  proj_dim: 128          # Output dimension for contrastive embeddings
+  use_proj_bn: true      # Use BatchNorm in projector
+  
+  # Encoder settings
+  freeze_encoder: false
+  freeze_cnn: false
+
+# =============================================================================
+# Training Configuration
+# =============================================================================
+train:
+  # Pretrained checkpoint from MAE pretraining
+  pretrain_ckpt: outputs/pretrain_multiview/best_model.pt
+  
+  n_workers: 4
+  pin_memory: true
+  
+  n_epochs: 100
+  batch_size: 16         # Larger batch helps contrastive learning
+  accumulate_grad: 2     # Effective batch size = 32
+  
+  # Validation frequency
+  val_every: 1
+  
+  # ===========================================
+  # Optimizer
+  # ===========================================
+  lr: 1.0e-4           # Base learning rate for heads
+  encoder_lr_scale: 0.1  # Encoder LR = lr * encoder_lr_scale
+  min_lr: 1.0e-6
+  weight_decay: 0.05
+  betas: [0.9, 0.999]
+  
+  # Layer-wise learning rate decay
+  layer_decay: 0.75
+  
+  # Schedule
+  n_warmup_epochs: 10
+  contrastive_warmup_epochs: 10  # Warmup contrastive losses
+  # Gradient
+  clip_grad: 1.0
+  
+  # Mixed precision
+  use_amp: false
+  
+  # Early stopping
+  early_stopping: true
+  patience: 25           # More patience for contrastive learning
+  
+  # Checkpointing
+  save_every: 10
+
+# =============================================================================
+# Loss Configuration
+# =============================================================================
+loss:
+  # Classification loss
+  type: weighted_ce      # ce, weighted_ce, focal
+  label_smoothing: 0.05
+  class_weights: null #[1.0, 2.5]  # For class imbalance (neg:pos ~ 3:1)
+  
+  # ===========================================
+  # Contrastive Loss Weights
+  # ===========================================
+  
+  # Classification loss weight (supervised)
+  lambda_cls: 1.0
+  
+  # Disease branch: Supervised contrastive
+  # Pulls together embeddings with same VTE label
+  lambda_disease: 0.5
+  
+  # View branch: View-specific contrastive  
+  # Learns view-characteristic features
+  lambda_view: 0.5
+  
+  # Cross-view consistency (optional)
+  # Encourages same patient's different views to have similar disease embeddings
+  # but distinct view embeddings
+  lambda_consistency: 0.0  # Set > 0 to enable
+  
+  # ===========================================
+  # Contrastive Loss Temperatures
+  # ===========================================
+  
+  # Disease contrastive temperature
+  # Lower = harder negatives, more focused clusters
+  temperature_disease: 0.07
+  
+  # View contrastive temperature
+  # Slightly higher for more flexible view grouping
+  temperature_view: 0.5
+
+# =============================================================================
+# Output
+# =============================================================================
+output:
+  dir: outputs/finetune_contrastive

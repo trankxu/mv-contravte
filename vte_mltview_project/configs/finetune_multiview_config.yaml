@@ -1,0 +1,125 @@
+# Multi-view VTE Classification Fine-tuning Configuration
+# FIXED: Updated to match pretraining settings
+
+seed: 99
+grad_ckpt: true
+
+logging:
+  dir: wandb
+  wandb:
+    project: vte_multiview_finetune
+    entity: null
+
+# Data configuration
+data:
+  root_dir: data  # Set via command line
+  train_csv: splits/train.csv  # Path to train.csv
+  val_csv: splits/val.csv #Path to val.csv
+  test_csv: splits/test.csv #Path to test.csv
+  
+  # Views to use
+  views: ['2ch', '3ch', '4ch']
+  
+  # Input specs (must match pretraining!)
+  image_size: [224, 224]
+  n_frames: 20
+  in_chans: 1
+  
+  # FIXED: Use same normalization as pretraining!
+  # Options: 'percentile', 'minmax', 'clahe', 'fixed'
+  normalize_mode: percentile
+  #mean: [0.5]
+  #std: [0.5]
+  # Classes
+  num_classes: 2
+
+# Data augmentation (same as single-view)
+transform:
+  train:
+    random_horizontal_flip: 0.5
+    random_rotation: 10
+    random_scale: [0.95, 1.05]
+    random_translate: [0.05, 0.05]
+    random_gamma: [0.9, 1.1]
+    random_brightness: 0.1
+    random_contrast: 0.1
+    mixup_alpha: 0.2
+    cutmix_alpha: 0.0
+  val:
+    # No augmentation
+
+# Model architecture (must match pretraining!)
+model:
+  size: base  # tiny, small, base
+  
+  image_size: [224, 224, 20]
+  in_chans: 1
+  
+  # Patching (must match pretraining!)
+  patch_size: [4, 4, 4]
+  scale_factor: [2, 2, 1]
+  
+  # CNN encoder (must match pretraining!)
+  enc_conv_chans: [64, 128]
+  enc_conv_n_blocks: 2
+  
+  # Classification
+  num_classes: 2
+  drop_path: 0.15
+  
+  # View fusion strategy:
+  # - 'late': Per-view classifiers, average logits (RECOMMENDED - most stable)
+  # - 'mean': Average features, single classifier
+  fusion_type: mean
+  
+  # Fine-tuning strategy
+  freeze_encoder: false
+  freeze_cnn: false
+
+
+# Training
+train:
+  # Pretrained checkpoint from MAE pretraining
+  pretrain_ckpt: outputs/pretrain_multiview/best_model.pt  # Path to pretrained MAE checkpoint (e.g., outputs/pretrain_multiview/best_model.pt)
+  
+  n_workers: 4
+  pin_memory: true
+  
+  n_epochs: 100
+  batch_size: 8
+  accumulate_grad: 4  # Effective batch size = 32 (same as single-view)
+  
+  # Validation frequency
+  val_every: 1
+  
+  # Optimizer (same as single-view)
+  lr: 5.0e-5
+  min_lr: 1.0e-6
+  weight_decay: 0.05
+  betas: [0.9, 0.999]
+  
+  # Layer-wise learning rate decay (important!)
+  layer_decay: 0.75
+  
+  # Schedule
+  n_warmup_epochs: 10
+  
+  # Gradient
+  clip_grad: 1.0
+  
+  # Early stopping
+  early_stopping: true
+  patience: 20
+  
+  # Checkpointing
+  save_every: 10
+
+# Loss (same as single-view)
+loss:
+  type: weighted_ce  # ce, weighted_ce, focal
+  label_smoothing: 0.05
+  focal_gamma: 2.0
+  class_weights: null #[1.0, 2.5]
+
+output:
+  dir: outputs/finetune_multiview
